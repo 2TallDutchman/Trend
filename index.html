@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Pharma Recalibration: An Interactive Timeline</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --paper-bg: #fdfdfa;
+            --ink-main: #2c2c2c;
+            --ink-secondary: #5a5a5a;
+            --accent-blue: #003366;
+            --accent-red: #a02c2c;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #e9e7e2;
+            color: var(--ink-main);
+        }
+        .headline {
+            font-family: 'Playfair Display', serif;
+            color: var(--ink-main);
+        }
+        .newspaper-container {
+            background-color: var(--paper-bg);
+            border: 1px solid #dcdcdc;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .timeline-viewport {
+            width: 100%;
+            overflow-x: auto;
+            position: relative;
+        }
+        .timeline-track {
+            position: relative;
+            height: 150px;
+            width: 4000px; /* Expanded width for more spacing */
+        }
+        .timeline-line {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background-color: #d1d5db;
+            transform: translateY(-50%);
+        }
+        .year-marker {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, 25px);
+            text-align: center;
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--ink-secondary);
+        }
+        .year-marker::before {
+            content: '';
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            width: 3px;
+            height: 15px;
+            background-color: #d1d5db;
+            transform: translateX(-50%);
+        }
+        .timeline-event {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            cursor: pointer;
+            transition: opacity 0.3s ease;
+        }
+        .event-icon-wrapper {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            border: 3px solid var(--paper-bg);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .timeline-event:hover .event-icon-wrapper {
+            transform: scale(1.2);
+            box-shadow: 0 0 0 4px var(--accent-blue);
+        }
+        .timeline-event.highlight .event-icon-wrapper {
+            animation: pulse 1.5s infinite;
+        }
+        .timeline-event.filtered-out {
+            opacity: 0.2;
+            pointer-events: none;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 51, 102, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(0, 51, 102, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 51, 102, 0); }
+        }
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(44, 44, 44, 0.7);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000; opacity: 0; visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.visible { opacity: 1; visibility: visible; }
+        .modal-content {
+            background: var(--paper-bg); padding: 2rem; border-radius: 4px;
+            width: 90%; max-width: 700px; max-height: 90vh;
+            overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border-top: 5px solid var(--accent-blue);
+        }
+        .modal-column { column-count: 2; column-gap: 2rem; }
+        @media (max-width: 768px) { .modal-column { column-count: 1; } }
+        .modal-column p { margin-bottom: 1rem; line-height: 1.6; }
+        .modal-column a {
+            color: var(--accent-blue); font-weight: 600; text-decoration: underline;
+            text-decoration-thickness: 1px; text-underline-offset: 2px;
+        }
+        .year-nav-btn, .filter-btn {
+            transition: all 0.2s ease;
+        }
+        .year-nav-btn.active, .filter-btn.active {
+            background-color: var(--accent-blue);
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        .chart-container {
+            height: 300px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container mx-auto my-8 p-4">
+        <header class="text-center mb-6">
+            <h1 class="text-4xl md:text-5xl font-bold headline">The Pharma Recalibration</h1>
+            <p class="text-lg text-gray-600 mt-3">An Interactive Timeline of Industry-Defining Events</p>
+        </header>
+        
+        <div class="newspaper-container p-4 sm:p-6">
+            <!-- Year Navigation -->
+            <div id="year-navigation" class="flex flex-wrap justify-center items-center gap-2 mb-4">
+                <!-- Year buttons will be injected here -->
+            </div>
+            
+            <!-- Category Filters -->
+            <div id="category-filters" class="flex flex-wrap justify-center items-center gap-2 mb-6 pb-4 border-b-2 border-dashed border-gray-300">
+                <!-- Filter buttons will be injected here -->
+            </div>
+
+            <!-- Timeline Viewport -->
+            <div id="timeline-viewport" class="timeline-viewport">
+                <div id="timeline-track" class="timeline-track">
+                    <div class="timeline-line"></div>
+                    <!-- Year Markers and Events will be injected here -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Strategic Analysis Section -->
+        <div class="mt-8">
+            <h2 class="text-3xl font-bold headline text-center mb-6">Strategic Analysis: The Forces of Change</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="newspaper-container p-4 flex flex-col">
+                    <h3 class="font-bold text-lg text-center mb-2">The R&D Productivity Challenge</h3>
+                    <p class="text-xs text-center text-gray-600 mb-4">R&D spending vs. success rate (Source: McKinsey [44])</p>
+                    <div class="chart-container flex-grow"><canvas id="productivityChart"></canvas></div>
+                    <button class="read-more-btn mt-4 text-sm text-blue-600 hover:underline" data-modal="productivity">Read More</button>
+                </div>
+                <div class="newspaper-container p-4 flex flex-col">
+                    <h3 class="font-bold text-lg text-center mb-2">Clinical Trial Complexity</h3>
+                     <p class="text-xs text-center text-gray-600 mb-4">Avg. endpoints & procedures per protocol (Source: Tufts CSDD)</p>
+                    <div class="chart-container flex-grow"><canvas id="complexityChart"></canvas></div>
+                    <button class="read-more-btn mt-4 text-sm text-blue-600 hover:underline" data-modal="complexity">Read More</button>
+                </div>
+                <div class="newspaper-container p-4 flex flex-col">
+                    <h3 class="font-bold text-lg text-center mb-2">The Dealmaking Imperative</h3>
+                    <p class="text-xs text-center text-gray-600 mb-4">Source of new drug revenues since 2018 (Source: McKinsey [44])</p>
+                    <div class="chart-container flex-grow"><canvas id="dealmakingChart"></canvas></div>
+                    <button class="read-more-btn mt-4 text-sm text-blue-600 hover:underline" data-modal="dealmaking">Read More</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Modal Structure -->
+    <div id="modal-overlay" class="modal-overlay">
+        <div id="modal-content" class="modal-content"></div>
+    </div>
+
+<script>
+const eventsData = [
+    { id: 'patent_cliff_2022', date: '2022-10-01', category: 'Market Risk', headline: 'The $230B Question: Industry Braces for Unprecedented Wave of Patent Expirations', debrief: `<p>The pharmaceutical industry stands at the precipice of a seismic shift, with blockbuster drugs accounting for over $230 billion in U.S. revenue facing loss of exclusivity by 2030 [1]. This "patent cliff" is not a distant threat but an immediate strategic crisis, forcing a fundamental re-evaluation of business models that have long relied on a handful of high-earning products.</p><p>For companies like Merck and Bristol Myers Squibb, whose portfolios are heavily weighted toward assets nearing patent expiry, the challenge is existential. The impending revenue vacuum necessitates a swift and decisive pivot toward new sources of growth, setting the stage for an aggressive period of M&A, internal restructuring, and high-stakes R&D investment.</p>`, citations: [{ id: 1, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['merck_keytruda_2028', 'bms_restructure_2025', 'humira_loe_2023'] },
+    { id: 'pfizer_q4_2022', date: '2023-01-31', category: 'Financials', headline: 'Pfizer Reports Record 2022 Revenues of $100.3B, Guides Lower for 2023', debrief: `<p>Pfizer announced record-breaking full-year 2022 revenues of \\$100.3 billion, an all-time high for any pharmaceutical company, driven largely by its COVID-19 vaccine and therapeutic [46]. However, the company issued conservative guidance for 2023, anticipating a sharp decline in COVID-related sales.</p><p>This financial milestone represents a peak moment for the company, but the forward-looking guidance signals the immense strategic challenge ahead: replacing tens of billions in revenue. This pressure directly informs Pfizer's subsequent operational pivots, including its massive cost-cutting program and the aggressive \\$43 billion acquisition of Seagen to build a new growth engine in oncology.</p>`, citations: [{ id: 46, text: 'Factiva Company Profile Report - Detailed Pfizer Inc.' }], relatedEvents: ['pfizer_seagen_2023', 'pfizer_q2_2025'] },
+    { id: 'pfizer_seagen_2023', date: '2023-03-13', category: 'M&A', headline: 'Pfizer Inks $43B Seagen Deal, Betting Big on Cancer-Killing ADC Technology', debrief: `<p>In one of the largest transactions of the year, Pfizer announced its definitive agreement to acquire Seagen for $43 billion, a clear strategic move to bolster its oncology pipeline as COVID-19 revenues wane [9]. The deal provides Pfizer with access to Seagen's best-in-class Antibody-Drug Conjugate (ADC) technology, a highly sought-after platform that combines the precision of monoclonal antibodies with the potent cell-killing power of chemotherapy.</p><p>This acquisition is a prime example of a large pharmaceutical company using its balance sheet to buy, rather than build, a new pillar of growth. It solidifies ADCs as a premier therapeutic class and signals a broader industry trend away from primary care drugs and toward high-margin, complex specialty medicines.</p>`, citations: [{ id: 9, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['patent_cliff_2022', 'abbvie_immunogen_2023'] },
+    { id: 'humira_loe_2023', date: '2023-01-31', category: 'Market Risk', headline: 'A New Era Begins: AbbVie Faces First Humira Biosimilar Competition in the U.S.', debrief: `<p>Amgen launches Amjevita, the first biosimilar competitor to AbbVie's Humira, the best-selling drug in history. This marks the beginning of the end for Humira's unprecedented market dominance and serves as a real-world test case for navigating a mega-blockbuster patent cliff.</p><p>AbbVie's forward-looking strategy focuses on transitioning patients to its newer immunology drugs, Skyrizi and Rinvoq, a playbook closely watched by peers like Merck, who face a similar challenge with Keytruda. The subsequent performance of these successor drugs and the erosion curve of Humira's sales become critical indicators of a successful "Legacy-to-Growth" transition.</p>`, citations: [], relatedEvents: ['patent_cliff_2022', 'merck_keytruda_2028', 'stelara_loe_2025'] },
+    { id: 'abbvie_q4_2023', date: '2024-02-02', category: 'Financials', headline: 'AbbVie Reports 6.4% Revenue Decline in 2023 as Humira Sales Erode', debrief: `<p>AbbVie reported full-year 2023 revenues of \\$54.3 billion, a 6.4% decline from the previous year, primarily driven by the expected erosion of Humira sales due to biosimilar competition. Global Humira net revenues were \\$14.4 billion, a decrease of 32.2% [48].</p><p>However, the company's forward-looking statements emphasized the strong growth of its successor products, Skyrizi and Rinvoq, which together generated \\$16.1 billion. CEO Richard A. Gonzalez stated, "2023 was another outstanding year... We are well-positioned to absorb the impact from the Humira LOE and deliver strong growth in 2025." This demonstrates the "Legacy-to-Growth" strategy in action, balancing the decline of one blockbuster with the rise of others.</p>`, citations: [{ id: 48, text: 'AbbVie 2023 Financial Results' }], relatedEvents: ['humira_loe_2023', 'abbvie_immunogen_2023'] },
+    { id: 'abbvie_immunogen_2023', date: '2023-11-30', category: 'M&A', headline: 'AbbVie Doubles Down on Oncology, Acquires ImmunoGen for $10.1B to Gain ADC Drug', debrief: `<p>AbbVie announced its acquisition of ImmunoGen for \\$10.1 billion, gaining the promising antibody-drug conjugate (ADC) Elahere for ovarian cancer. This move signals a significant operational pivot for the immunology-focused company, diversifying its portfolio into the highly competitive oncology space.</p><p>The deal underscores the intense industry-wide competition for innovative cancer therapies, particularly ADCs. It reflects a broader strategic trend where companies facing patent cliffs on their primary blockbusters use large-scale M&A to enter new high-growth therapeutic areas and build a diversified pipeline for the future.</p>`, citations: [], relatedEvents: ['pfizer_seagen_2023', 'humira_loe_2023'] },
+    { id: 'ira_negotiation_2023', date: '2023-08-29', category: 'Policy', headline: 'White House Unveils First 10 Drugs for IRA Price Negotiations; Eliquis, Jardiance on List', debrief: `<p>The Biden administration released its list of the first ten drugs subject to Medicare price negotiations under the Inflation Reduction Act (IRA), a landmark policy shift impacting some of the industry's top-selling products [2]. The inclusion of blockbusters like Bristol Myers Squibb and Pfizer's Eliquis and Eli Lilly's Jardiance sent a clear message: no product is too big to be targeted.</p><p>The IRA's provisions, particularly the shorter 9-year exclusivity period for small-molecule drugs before they are negotiation-eligible (the "pill penalty"), immediately altered the financial calculus for R&D. The act creates a powerful incentive for companies to prioritize the development of more complex biologics, which receive a longer 13-year window, accelerating a pre-existing trend and reshaping investment strategies for years to come.</p>`, citations: [{ id: 2, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['patent_cliff_2022', 'obbba_2025'] },
+    { id: 'genai_hype_2024', date: '2024-03-01', category: 'R&D', headline: 'Generative AI Hype Peaks in Pharma, Shifting Focus from Experimentation to Execution', debrief: `<p>Following a surge of proofs-of-concept, Generative AI moves past the "Peak of Inflated Expectations" and into the "Trough of Disillusionment" for many life science applications [39]. While Gartner predicts that by 2026, investment in lab integration and translational capabilities will double due to the subpar performance of early AI-generated drugs [40], the pressure is now on CIOs to deliver tangible value.</p><p>The strategic focus shifts from broad experimentation to targeted, high-value use cases like promotional content review, safety signal intelligence, and scientific literature analysis. The challenge is no longer *if* AI can be used, but how to govern it, ensure its outputs are explainable, and integrate it into core GxP-validated processes to achieve real productivity gains.</p>`, citations: [{ id: 39, text: 'Gartner, Hype Cycle for Life Science Discovery Research, 2024' }, { id: 40, text: 'Gartner, Predicts 2024: Generative AI Brings New Value to Life Sciences' }], relatedEvents: ['ai_officers_2024'] },
+    { id: 'biosecure_act_2024', date: '2024-01-25', category: 'Policy', headline: 'BIOSECURE Act Introduced, Sending Shockwaves Through Pharma Supply Chains', debrief: `<p>A bipartisan group of lawmakers introduced the BIOSECURE Act, legislation aimed at preventing U.S. federal funding from flowing to "biotechnology companies of concern," explicitly naming major Chinese contract development and manufacturing organizations (CDMOs) like WuXi AppTec [3]. The bill addresses growing national security concerns about U.S. reliance on foreign adversaries for critical pharmaceutical components and services.</p><p>The act served as a powerful catalyst for the onshoring movement, forcing nearly every major pharmaceutical firm to conduct urgent audits of their supply chains. The risk of being cut off from federal contracts and grants has compelled companies to accelerate plans for building redundant, China-free manufacturing capacity within the United States, transforming supply chain logistics from an operational detail into a geopolitical imperative.</p>`, citations: [{ id: 3, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['roche_investment_2024', 'lilly_onshoring_2026', 'china_licensing_2025'] },
+    { id: 'ai_officers_2024', date: '2024-05-15', category: 'R&D', headline: 'Lilly, Pfizer Appoint Chief AI Officers, Signaling Enterprise-Wide Tech Push', debrief: `<p>In a clear signal of artificial intelligence's growing importance, both Eli Lilly and Pfizer established the C-suite role of Chief Artificial Intelligence Officer [32]. This move elevates AI strategy beyond the traditional purview of a Chief Digital or Information Officer, embedding it into the core of corporate decision-making.</p><p>The appointments are a direct reaction to the proven potential of AI to dramatically reduce drug discovery timelines and costs, as well as the competitive threat posed by a new generation of AI-native biotechnology firms. The industry is now in a race to build the necessary data infrastructure and talent to leverage AI, creating a new "digital divide" that will likely separate the winners and losers of the next decade.</p>`, citations: [{ id: 32, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['genai_hype_2024'] },
+    { id: 'roche_investment_2024', date: '2024-08-22', category: 'Investment', headline: 'Roche Announces $50B U.S. Investment for Gene Therapy, Weight Loss Drug Production', debrief: `<p>Swiss pharmaceutical giant Roche announced a landmark plan to invest $50 billion in the United States over the next five years, focusing on advanced manufacturing for gene therapies and its new weight-loss portfolio [13]. This was the first of several mega-investments from foreign firms, followed by similar commitments from AstraZeneca and Takeda.</p><p>This wave of foreign direct investment is a direct response to the powerful incentives created by U.S. industrial policy. By building state-of-the-art facilities on American soil, these companies simultaneously de-risk their operations from geopolitical tensions and tariff threats, secure their supply chains for high-growth products, and align themselves with the political goal of ending U.S. dependence on foreign-made medicines.</p>`, citations: [{ id: 13, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['biosecure_act_2024', 'us_japan_deal_2025', 'obbba_2025'] },
+    { id: 'consumer_power_2025', date: '2025-01-15', category: 'Market Trend', headline: 'The Empowered Consumer: Patient Data and Digital Tools Reshape Go-to-Market Strategy', debrief: `<p>A transformative trend solidifies as consumers, equipped with their own health data from wearables and tools like ChatGPT, increasingly shape healthcare decisions [38]. This shift forces a strategic pivot towards patient-centricity, moving beyond the traditional physician-focused model. </p><p>In response, companies accelerate investment in "beyond the pill" solutions and patient engagement platforms to meet the demands of empowered patients seeking greater control over their health [41]. This dynamic creates new value pools around the consumer, forcing companies to master direct-to-patient digital marketing and build capabilities for delivering personalized, data-driven health experiences.</p>`, citations: [{ id: 38, text: 'PwC, Next in pharma 2025' }, { id: 41, text: 'Gartner, Hype Cycle for Life Science Commercial Operations, 2024' }], relatedEvents: ['lilly_financials_2025'] },
+    { id: 'bms_restructure_2025', date: '2025-02-10', category: 'Corporate', headline: 'BMS Announces Layoffs, Restructuring to Save $3.5B and Fund Innovation', debrief: `<p>Facing the upcoming patent cliff for its blockbusters Eliquis and Opdivo, Bristol Myers Squibb initiated a significant restructuring program aimed at generating $3.5 billion in savings by 2027 [56]. The move, which includes over 1,000 job cuts, is part of a broader "efficiency mandate" sweeping the sector.</p><p>This is not traditional cost-cutting. The explicit goal is to liberate capital from mature business units and SG&A functions to create an "innovation war chest." These funds are being directly redeployed to finance strategic "string-of-pearls" acquisitions and bolster high-priority R&D programs, making operational efficiency a direct enabler of future growth.</p>`, citations: [{ id: 56, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['patent_cliff_2022', 'sanofi_layoffs_2025'] },
+    { id: 'mfn_pricing_2025', date: '2025-05-12', category: 'Policy', headline: 'Executive Order Mandates "Most Favored Nation" Drug Pricing, Threatening US Revenue Models', debrief: `<p>The administration signs an executive order to implement a "Most Favored Nation" (MFN) drug pricing policy, directing the government to align prices paid for prescription drugs with the lowest prices in other developed nations [45]. The order gives manufacturers a 30-day window to voluntarily comply before facing potential enforcement actions, including expanded drug importation.</p><p>This policy represents a direct assault on the premium pricing U.S. pharma has historically enjoyed. It interacts directly with IRA price negotiations and Medicaid Best Price rules, creating immense uncertainty for revenue forecasting. Strategically, it provides yet another powerful incentive for onshoring manufacturing to align with the administration's "America First" agenda and mitigate risks from international trade disputes.</p>`, citations: [{ id: 45, text: 'PwC, Most favored nation prescription drug pricing executive order' }], relatedEvents: ['ira_negotiation_2023', 'obbba_2025'] },
+    { id: 'obbba_2025', date: '2025-07-04', category: 'Policy', headline: 'President Signs "One Big Beautiful Bill Act," Overhauling US Health Policy', debrief: `<p>The "One Big Beautiful Bill Act" (OBBBA) is signed into law, projected to reduce federal healthcare spending by nearly \\$1 trillion through FY2034 [42]. The act tightens Medicaid eligibility, ends ACA premium subsidies after 2025, and is expected to increase the number of uninsured individuals, placing significant financial pressure on hospitals.</p><p>Crucially for the pharmaceutical industry, the OBBBA includes powerful incentives for domestic manufacturing, allowing permanent 100% bonus depreciation for facilities and restoring full tax deductibility for domestic R&D. This legislation dramatically reinforces the strategic imperative of onshoring, adding strong financial incentives on top of the existing geopolitical pressures from the BIOSECURE Act and tariff threats.</p>`, citations: [{ id: 42, text: 'PwC, Navigating the OBBBA' }], relatedEvents: ['ira_negotiation_2023', 'roche_investment_2024'] },
+    { id: 'lilly_financials_2025', date: '2025-08-05', category: 'Financials', headline: 'Lilly Revenue Soars 38% on Mounjaro/Zepbound Hyper-Growth; Raises Guidance', debrief: `<p>Eli Lilly reported an astonishing 38% year-over-year revenue surge in its Q2 2025 earnings, driven by the unprecedented success of its GLP-1 agonists Mounjaro and Zepbound [19]. The results position Lilly as the industry's preeminent "Hyper-Growth Scaler," a stark contrast to peers grappling with patent cliffs.</p><p>The company's strategic focus is now entirely on offense: scaling manufacturing at an unprecedented rate to meet overwhelming demand and using its financial firepower for targeted acquisitions to expand its pipeline. The company's subsequent $9 billion investment in a new Indiana manufacturing campus is a direct consequence of this hyper-growth, as it races to build a durable moat around its market-defining franchise.</p>`, citations: [{ id: 19, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['lilly_onshoring_2026', 'consumer_power_2025'] },
+    { id: 'pfizer_q2_2025', date: '2025-08-05', category: 'Financials', headline: 'Pfizer Q2 Results Beat Forecasts, Stock Rises on 10% Operational Revenue Growth', debrief: `<p>Pfizer announced strong Q2 2025 results, with a 10% operational increase in revenue driven by new and recently acquired products [51]. CEO Albert Bourla highlighted the success of the company's massive "cost realignment program," which aims to generate billions in savings for reinvestment into priority growth areas like Oncology and Vaccines.</p><p>The positive results signal that Pfizer's operational pivot is gaining traction. The company is successfully managing the decline of its COVID-19 portfolio by executing on new launches and integrating strategic acquisitions like Seagen. Bourla's forward statements indicate a measured approach to the booming obesity market, focusing on an oral GLP-1 candidate rather than directly competing with established injectables, showcasing a disciplined capital allocation strategy.</p>`, citations: [{ id: 51, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['pfizer_seagen_2023', 'bms_restructure_2025'] },
+    { id: 'biohaven_q2_2025', date: '2025-08-11', category: 'Financials', headline: 'Biohaven Reports Q2 Loss of $198.1M Amid R&D Push for New Neurological Drugs', debrief: `<p>Biohaven reported a second-quarter loss of \\$198.1 million, or \\$1.94 per share, as it continues to heavily invest in its R&D pipeline [46]. The company's operating expenses reached \\$211.7 million for the quarter, reflecting its strategic focus on advancing key assets, particularly its lead candidate, troriluzole, for spinocerebellar ataxia (SCA).</p><p>Chairman and CEO Vlad Coric stated, "As we eagerly await a regulatory decision on...troriluzole, our team remains focused on advancing our broader pipeline." This forward-looking statement underscores the high-risk, high-reward nature of biotech R&D, where significant near-term losses are incurred in the pursuit of future blockbuster approvals. The results highlight the operational pressures on R&D-stage companies compared to profitable Big Pharma.</p>`, citations: [{ id: 46, text: 'Factiva Company Profile Report - Detailed Pfizer Inc.' }], relatedEvents: ['genai_hype_2024'] },
+    { id: 'us_japan_deal_2025', date: '2025-07-15', category: 'Policy', headline: 'U.S.-Japan Trade Deal Targets Domestic Pharma Production, Ending Foreign Reliance', debrief: `<p>The White House announced a strategic trade and investment agreement with Japan, establishing a new $550 billion investment vehicle with funds explicitly targeted at revitalizing America's industrial base, including pharmaceutical production [67].</p><p>The policy's intent—to end U.S. dependence on foreign-made medicines—prompted an immediate strategic alignment from Japanese firms. Shortly after the announcement, Takeda pledged a $30 billion, five-year investment in its U.S. operations. This move demonstrates a clear understanding that proactive investment in U.S. manufacturing is now a critical component of ensuring market access and mitigating the risks of future trade disputes.</p>`, citations: [{ id: 67, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['roche_investment_2024'] },
+    { id: 'china_licensing_2025', date: '2025-11-01', category: 'M&A', headline: '"IP Arbitrage": China-Sourced Licensing Deals Projected to Hit 40% of Global Total', debrief: `<p>In a trend that exists in direct tension with geopolitical de-risking, market analysis projects that assets discovered in China will account for nearly 40% of all global licensing deals in 2025, up from just 3% in 2020 [27]. This surge is driven by a recognition among Western executives that Chinese biotechs are now producing novel, best-in-class, and first-in-class assets.</p><p>U.S. firms are navigating this complex landscape through a strategy of "IP Arbitrage": licensing the valuable intellectual property from the Chinese originator but immediately integrating it into a secure, Western-based development and manufacturing ecosystem. This allows them to access world-class innovation while complying with the spirit and letter of policies like the BIOSECURE Act.</p>`, citations: [{ id: 27, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['biosecure_act_2024'] },
+    { id: 'sanofi_layoffs_2025', date: '2025-04-21', category: 'Corporate', headline: 'Sanofi to Cut Hundreds of U.S. Jobs in R&D and Commercial Operations Pivot', debrief: `<p>Sanofi announced significant layoffs impacting hundreds of employees in its U.S. R&D and commercial teams. The cuts are part of a broader operational pivot to streamline operations and reallocate resources towards more promising areas, particularly immunology and inflammation.</p><p>This move is indicative of a wider industry trend where companies are forced to make difficult resource allocation decisions in response to pipeline setbacks and the immense cost of modern R&D. Like its peers, Sanofi is undergoing an "efficiency mandate" to free up capital for investment in high-growth therapeutic areas and strategic M&A, demonstrating that even the largest players must continually optimize their operations to remain competitive.</p>`, citations: [], relatedEvents: ['bms_restructure_2025', 'patent_cliff_2022'] },
+    { id: 'stelara_loe_2025', date: '2025-02-28', category: 'Market Risk', headline: 'J&J Faces Stelara Patent Cliff as First Biosimilars Enter the Market', debrief: `<p>Johnson & Johnson's immunology blockbuster, Stelara, which generated \\$6.72 billion in U.S. sales in 2024, faces its loss of exclusivity as the first biosimilar versions launch [47]. This event triggers a critical strategic test for J&J's ability to defend its immunology franchise.</p><p>The company's forward-looking strategy, articulated by CEO Joaquin Duato, is to proactively transition patients to its newer, patent-protected offering, Tremfya. This operational pivot is designed to mitigate the steep revenue decline typical of a patent cliff and is a crucial maneuver for maintaining market leadership in a highly competitive therapeutic area.</p>`, citations: [{ id: 47, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['humira_loe_2023', 'merck_keytruda_2028'] },
+    { id: 'lilly_onshoring_2026', date: '2026-12-01', category: 'Investment', headline: "Lilly's $9B Indiana Campus to Begin Production, Marking First Major Onshoring Milestone", debrief: `<p>Eli Lilly is expected to begin producing medicines at its new $9 billion manufacturing campus in Lebanon, Indiana, in late 2026 [12]. This facility, dedicated to producing active pharmaceutical ingredients for its blockbuster GLP-1 drugs, represents the first major tangible outcome of the industry's multi-billion-dollar onshoring trend.</p><p>The plant's opening will have significant second-order effects, including the creation of a specialized, high-wage employment hub and a potential shift in the U.S. trade balance for pharmaceuticals as domestic production ramps up. It solidifies the "strategic manufacturing moat" Lilly is building to protect its most valuable franchise and serves as a real-world proof-of-concept for the entire onshoring movement.</p>`, citations: [{ id: 12, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['lilly_financials_2025', 'biosecure_act_2024'] },
+    { id: 'merck_keytruda_2028', date: '2028-06-01', category: 'Market Risk', headline: "The Big One: Merck Braces for Keytruda LOE, Testing a Multi-Year Diversification Strategy", debrief: `<p>The year 2028 marks the single most anticipated patent expiration in recent history: the loss of exclusivity for Merck's immuno-oncology titan, Keytruda, which currently accounts for roughly half of the company's pharmaceutical sales [37].</p><p>This event will serve as the ultimate test for the "Legacy-to-Growth Transitioner" strategy. Merck's success or failure in weathering this loss will depend entirely on the commercial performance of the new products it has spent the preceding five years acquiring and developing, such as the pulmonary arterial hypertension drug Winrevair. The erosion curve of Keytruda's sales will be a bellwether for the entire industry, providing a real-world model for how to navigate a mega-blockbuster patent cliff.</p>`, citations: [{ id: 37, text: 'Pharma Market: Trends and Investments' }], relatedEvents: ['patent_cliff_2022'] }
+];
+
+const icons = {
+    'Policy': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M4.5 4.5a3 3 0 00-3 3v9a3 3 0 003 3h8.25a3 3 0 003-3v-9a3 3 0 00-3-3H4.5zM19.94 18.75l-2.69-2.69V7.94l2.69-2.69c.944-.945 2.56-.276 2.56 1.06v11.38c0 1.336-1.616 2.005-2.56 1.06z" /></svg>`,
+    'M&A': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path fill-rule="evenodd" d="M8.25 3.75a.75.75 0 01.75.75v.75h6V4.5a.75.75 0 011.5 0v.75a3 3 0 013 3v.75a.75.75 0 01-1.5 0V8.25a1.5 1.5 0 00-1.5-1.5h-6a1.5 1.5 0 00-1.5 1.5v.75a.75.75 0 01-1.5 0V8.25a3 3 0 013-3v-.75a.75.75 0 01.75-.75zM15 12a.75.75 0 01.75-.75h.01a.75.75 0 01.75.75v.01a.75.75 0 01-.75.75h-.01a.75.75 0 01-.75-.75v-.01zM15 15a.75.75 0 01.75-.75h.01a.75.75 0 01.75.75v.01a.75.75 0 01-.75.75h-.01a.75.75 0 01-.75-.75v-.01zM12 15a.75.75 0 01.75-.75h.01a.75.75 0 01.75.75v.01a.75.75 0 01-.75.75h-.01a.75.75 0 01-.75-.75v-.01zM9 15a.75.75 0 01.75-.75h.01a.75.75 0 01.75.75v.01a.75.75 0 01-.75.75h-.01a.75.75 0 01-.75-.75v-.01zM12 12a.75.75 0 01.75-.75h.01a.75.75 0 01.75.75v.01a.75.75 0 01-.75.75h-.01a.75.75 0 01-.75-.75v-.01zM9 12a.75.75 0 01.75-.75h.01a.75.75 0 01.75.75v.01a.75.75 0 01-.75.75h-.01a.75.75 0 01-.75-.75v-.01zM8.25 10.5a.75.75 0 01.75-.75h6a.75.75 0 010 1.5h-6a.75.75 0 01-.75-.75zM6 15.75a.75.75 0 01.75-.75h.01a.75.75 0 010 1.5h-.01a.75.75 0 01-.75-.75zM4.5 12.75a.75.75 0 01.75-.75h.01a.75.75 0 010 1.5h-.01a.75.75 0 01-.75-.75zM6 18a.75.75 0 01.75-.75h.01a.75.75 0 010 1.5h-.01A.75.75 0 016 18zM4.5 15a.75.75 0 01.75-.75h.01a.75.75 0 010 1.5h-.01a.75.75 0 01-.75-.75zM3.75 18a.75.75 0 01.75-.75h13.5a.75.75 0 010 1.5H4.5a.75.75 0 01-.75-.75z" clip-rule="evenodd" /></svg>`,
+    'Financials': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M2.273 5.044A41.22 41.22 0 0112 4.5c4.385 0 8.584.67 12.422 1.88a.75.75 0 01.356 1.396l-3.002 1.876a.75.75 0 01-.81-.02l-3.32-2.075a29.43 29.43 0 00-7.292 0L8.64 10.27a.75.75 0 01-.81.02L4.828 8.44a.75.75 0 01.356-1.396zM21.727 18.956A41.22 41.22 0 0112 19.5c-4.385 0-8.584-.67-12.422-1.88a.75.75 0 01-.356-1.396l3.002-1.876a.75.75 0 01.81.02l3.32 2.075c2.367.473 4.925.473 7.292 0l3.32-2.075a.75.75 0 01.81-.02l3.002 1.876a.75.75 0 01-.356 1.396z" /><path fill-rule="evenodd" d="M12 2.25c-5.385 0-10.203.9-13.916 2.414a.75.75 0 00-.284 1.132l3.002 1.876a.75.75 0 00.81.02L5.43 6.32a39.733 39.733 0 0113.14 0l2.818 1.761a.75.75 0 00.81-.02l3.002-1.876a.75.75 0 00-.284-1.132C22.203 3.15 17.385 2.25 12 2.25zM3.81 14.28a.75.75 0 00-.284 1.132C7.227 17.16 12.045 18 17.43 18c5.385 0 10.203-.84 13.916-2.358a.75.75 0 00-.284-1.132l-3.002-1.876a.75.75 0 00-.81.02l-2.818 1.761a39.733 39.733 0 01-13.14 0l-2.818-1.761a.75.75 0 00-.81-.02l-3.002 1.876z" clip-rule="evenodd" /></svg>`,
+    'R&D': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M11.25 4.533A9.707 9.707 0 006 3a9.735 9.735 0 00-3.25.555.75.75 0 00-.5.707v1.286a.75.75 0 00.75.75h2.25a.75.75 0 00.75-.75V5.25a.75.75 0 00-.75-.75h-.15a6.22 6.22 0 015.02 1.288.75.75 0 00.97-.044l1.122-.898a.75.75 0 00-.4-1.285z" /><path d="M12.75 7.5a.75.75 0 00-.75.75v3.372a5.25 5.25 0 00-3.372.75H4.5a.75.75 0 00-.75.75v2.25a.75.75 0 00.75.75h3.372a5.25 5.25 0 00.75 3.372V21a.75.75 0 00.75.75h2.25a.75.75 0 00.75-.75v-3.372a5.25 5.25 0 003.372-.75H21a.75.75 0 00.75-.75v-2.25a.75.75 0 00-.75-.75h-3.372a5.25 5.25 0 00-.75-3.372V8.25a.75.75 0 00-.75-.75h-2.25z" /><path d="M12.75 12.75a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z" /><path d="M18.75 14.13a6.22 6.22 0 011.288-5.02.75.75 0 00-1.285-.4l-.898 1.122a.75.75 0 00.044.97A9.707 9.707 0 0021 12a9.735 9.735 0 00-.555 3.25.75.75 0 00.707.5h1.286a.75.75 0 00.75-.75v-2.25a.75.75 0 00-.75-.75h-.15z" /></svg>`,
+    'Investment': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path fill-rule="evenodd" d="M2.25 13.5a8.25 8.25 0 018.25-8.25.75.75 0 01.75.75v6.75H18a.75.75 0 01.75.75 8.25 8.25 0 01-16.5 0z" clip-rule="evenodd" /><path fill-rule="evenodd" d="M12.75 3a.75.75 0 01.75-.75 8.25 8.25 0 018.25 8.25.75.75 0 01-.75.75h-7.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd" /></svg>`,
+    'Corporate': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path fill-rule="evenodd" d="M2.25 3.75A1.5 1.5 0 013.75 2.25h16.5a1.5 1.5 0 011.5 1.5v16.5a1.5 1.5 0 01-1.5 1.5H3.75a1.5 1.5 0 01-1.5-1.5V3.75zM8.25 7.5a.75.75 0 01.75.75v3a.75.75 0 01-1.5 0v-3a.75.75 0 01.75-.75zm3.75 0a.75.75 0 01.75.75v6a.75.75 0 01-1.5 0v-6a.75.75 0 01.75-.75zm3.75 0a.75.75 0 01.75.75v9a.75.75 0 01-1.5 0v-9a.75.75 0 01.75-.75z" clip-rule="evenodd" /></svg>`,
+    'Market Risk': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm-1.72 6.97a.75.75 0 10-1.06 1.06L10.94 12l-1.72 1.72a.75.75 0 101.06 1.06L12 13.06l1.72 1.72a.75.75 0 101.06-1.06L13.06 12l1.72-1.72a.75.75 0 10-1.06-1.06L12 10.94l-1.72-1.72z" clip-rule="evenodd" /></svg>`,
+    'Market Trend': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm11.378-3.917c-.89-1.424-2.567-1.424-3.456 0l-5.25 8.381a.75.75 0 00.622 1.156h12.75a.75.75 0 00.622-1.156l-5.25-8.381z" clip-rule="evenodd" /></svg>`
+};
+const categoryColors = {
+    'Policy': 'bg-gray-700', 'M&A': 'bg-blue-800', 'Financials': 'bg-green-800',
+    'R&D': 'bg-purple-800', 'Investment': 'bg-yellow-600', 'Corporate': 'bg-cyan-700', 
+    'Market Risk': 'bg-red-700', 'Market Trend': 'bg-indigo-700'
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const timelineTrack = document.getElementById('timeline-track');
+    const timelineViewport = document.getElementById('timeline-viewport');
+    const yearNavigation = document.getElementById('year-navigation');
+    const categoryFilters = document.getElementById('category-filters');
+    const modalOverlay = document.getElementById('modal-overlay');
+    const modalContent = document.getElementById('modal-content');
+
+    const startYear = 2022;
+    const endYear = 2029;
+    const totalYears = endYear - startYear + 1;
+    const trackWidth = 4000;
+
+    function getPositionForDate(dateStr) {
+        const date = new Date(dateStr);
+        const year = date.getFullYear();
+        const startOfYear = new Date(year, 0, 1);
+        const endOfYear = new Date(year + 1, 0, 1);
+        const yearFraction = (date - startOfYear) / (endOfYear - startOfYear);
+        const yearWidth = trackWidth / totalYears;
+        const yearStartPos = (year - startYear) * yearWidth;
+        return yearStartPos + (yearFraction * yearWidth);
+    }
+
+    for (let i = 0; i < totalYears; i++) {
+        const year = startYear + i;
+        const yearWidth = trackWidth / totalYears;
+        const yearStartPos = i * yearWidth;
+        const marker = document.createElement('div');
+        marker.className = 'year-marker';
+        marker.textContent = year;
+        marker.style.left = `${yearStartPos + yearWidth / 2}px`;
+        timelineTrack.appendChild(marker);
+        const navBtn = document.createElement('button');
+        navBtn.className = 'year-nav-btn text-sm font-semibold px-4 py-1 rounded-full bg-gray-200 hover:bg-gray-300';
+        navBtn.textContent = year;
+        navBtn.dataset.year = year;
+        if (year === 2025) navBtn.classList.add('active');
+        yearNavigation.appendChild(navBtn);
+    }
+    
+    const allCategories = ['All', ...new Set(eventsData.map(e => e.category))];
+    allCategories.forEach(cat => {
+        const filterBtn = document.createElement('button');
+        filterBtn.className = 'filter-btn text-xs font-semibold px-3 py-1 rounded-full bg-gray-200 hover:bg-gray-300';
+        filterBtn.textContent = cat;
+        filterBtn.dataset.category = cat;
+        if (cat === 'All') filterBtn.classList.add('active');
+        categoryFilters.appendChild(filterBtn);
+    });
+
+    eventsData.sort((a,b) => new Date(a.date) - new Date(b.date)).forEach(event => {
+        const eventEl = document.createElement('div');
+        eventEl.className = 'timeline-event';
+        eventEl.id = `event-${event.id}`;
+        eventEl.style.left = `${getPositionForDate(event.date)}px`;
+        eventEl.dataset.eventId = event.id;
+        eventEl.dataset.category = event.category;
+        const iconWrapper = document.createElement('div');
+        iconWrapper.className = `event-icon-wrapper ${categoryColors[event.category] || 'bg-gray-500'}`;
+        iconWrapper.innerHTML = `<div class="text-white">${icons[event.category] || ''}</div>`;
+        eventEl.appendChild(iconWrapper);
+        timelineTrack.appendChild(eventEl);
+        eventEl.addEventListener('click', () => openModal(event.id));
+    });
+
+    function openModal(eventId) {
+        const event = eventsData.find(e => e.id === eventId);
+        if (!event) return;
+        let debriefHTML = event.debrief;
+        event.citations.forEach(citation => {
+            const regex = new RegExp(`\\[${citation.id}\\]`, 'g');
+            debriefHTML = debriefHTML.replace(regex, `<sup><a href="#" title="${citation.text}" class="cursor-pointer">[${citation.id}]</a></sup>`);
+        });
+        let relatedEventsHTML = '';
+        if (event.relatedEvents && event.relatedEvents.length > 0) {
+            relatedEventsHTML += '<h4 class="font-bold mt-6 mb-2 text-sm uppercase tracking-wider text-gray-500">Related Events</h4><div class="flex flex-wrap gap-2">';
+            event.relatedEvents.forEach(relatedId => {
+                const relatedEvent = eventsData.find(e => e.id === relatedId);
+                if (relatedEvent) {
+                    relatedEventsHTML += `<button data-related-id="${relatedId}" class="related-event-btn text-xs bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-1 px-3 rounded-full transition">${relatedEvent.headline.split(':')[0]}</button>`;
+                }
+            });
+            relatedEventsHTML += '</div>';
+        }
+        modalContent.innerHTML = `
+            <div class="flex justify-between items-start">
+                <div>
+                    <p class="text-sm font-bold" style="color: var(--accent-blue);">${new Date(event.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })} | ${event.category.toUpperCase()}</p>
+                    <h2 class="headline text-3xl my-2">${event.headline}</h2>
+                </div>
+                <button id="close-modal" class="text-3xl text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <hr class="my-4 border-t-2 border-gray-300">
+            <div class="modal-column text-sm text-gray-700">${debriefHTML}</div>
+            ${relatedEventsHTML}`;
+        modalOverlay.classList.add('visible');
+        document.body.style.overflow = 'hidden';
+        document.getElementById('close-modal').addEventListener('click', closeModal);
+        modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) closeModal(); });
+        document.querySelectorAll('.related-event-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const relatedId = e.target.dataset.relatedId;
+                const relatedEvent = eventsData.find(ev => ev.id === relatedId);
+                const year = new Date(relatedEvent.date).getFullYear();
+                closeModal();
+                setTimeout(() => {
+                    focusOnYear(year);
+                    const targetEventEl = document.getElementById(`event-${relatedId}`);
+                    if (targetEventEl) {
+                        targetEventEl.classList.add('highlight');
+                        setTimeout(() => targetEventEl.classList.remove('highlight'), 3000);
+                    }
+                }, 300);
+            });
+        });
+    }
+
+    function closeModal() {
+        modalOverlay.classList.remove('visible');
+        document.body.style.overflow = 'auto';
+    }
+
+    function focusOnYear(year) {
+        const yearWidth = trackWidth / totalYears;
+        const yearStartPos = (year - startYear) * yearWidth;
+        const viewportWidth = timelineViewport.offsetWidth;
+        timelineViewport.scrollTo({
+            left: yearStartPos - (viewportWidth / 2) + (yearWidth / 2),
+            behavior: 'smooth'
+        });
+        document.querySelectorAll('.year-nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelector(`.year-nav-btn[data-year='${year}']`).classList.add('active');
+    }
+
+    yearNavigation.addEventListener('click', (e) => {
+        if (e.target.matches('.year-nav-btn')) {
+            const year = parseInt(e.target.dataset.year);
+            focusOnYear(year);
+        }
+    });
+
+    categoryFilters.addEventListener('click', (e) => {
+        if(e.target.matches('.filter-btn')) {
+            const category = e.target.dataset.category;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+
+            document.querySelectorAll('.timeline-event').forEach(eventEl => {
+                if(category === 'All' || eventEl.dataset.category === category) {
+                    eventEl.classList.remove('filtered-out');
+                } else {
+                    eventEl.classList.add('filtered-out');
+                }
+            });
+        }
+    });
+    
+    focusOnYear(2025);
+
+    const chartFontColor = '#5a5a5a';
+    Chart.defaults.color = chartFontColor;
+
+    new Chart(document.getElementById('productivityChart'), {
+        type: 'line',
+        data: {
+            labels: ['2012', '2014', '2016', '2018', '2020', '2022'],
+            datasets: [{
+                label: 'Industry R&D Spending ($B, inflation adj.)',
+                data: [170, 185, 200, 215, 230, 247],
+                borderColor: 'rgba(0, 51, 102, 0.8)',
+                backgroundColor: 'rgba(0, 51, 102, 0.1)',
+                yAxisID: 'y',
+                tension: 0.3,
+                fill: true
+            }, {
+                label: 'Probability of Success (Phase I to Launch)',
+                data: [11, 14, 15, 10, 13, 13],
+                borderColor: 'rgba(160, 44, 44, 0.8)',
+                backgroundColor: 'transparent',
+                yAxisID: 'y1',
+                tension: 0.3
+            }]
+        },
+        options: { 
+            responsive: true, maintainAspectRatio: false, 
+            scales: {
+                y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'R&D Spend ($B)'} },
+                y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Success Rate (%)'}, grid: { drawOnChartArea: false } }
+            },
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+
+    new Chart(document.getElementById('complexityChart'), {
+        type: 'bar',
+        data: {
+            labels: ['2013-16', '2017-20'],
+            datasets: [{
+                label: 'Avg. Endpoints per Trial',
+                data: [17, 21],
+                backgroundColor: 'rgba(0, 51, 102, 0.7)',
+                yAxisID: 'y'
+            }, {
+                label: 'Avg. Procedures per Trial',
+                data: [160, 262],
+                 backgroundColor: 'rgba(160, 44, 44, 0.7)',
+                yAxisID: 'y1'
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, 
+            scales: {
+                y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Endpoints'} },
+                y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Procedures'}, grid: { drawOnChartArea: false } }
+            },
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+    
+    new Chart(document.getElementById('dealmakingChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Externally Sourced', 'Internally Developed'],
+            datasets: [{
+                data: [72, 28],
+                backgroundColor: ['rgba(0, 51, 102, 0.8)', 'rgba(160, 44, 44, 0.7)'],
+                borderColor: 'var(--paper-bg)',
+                borderWidth: 4
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '50%', plugins: { legend: { position: 'bottom' } } }
+    });
+
+    document.querySelectorAll('.read-more-btn').forEach(button => {
+        button.addEventListener('click', (e) => {
+            const modalType = e.target.dataset.modal;
+            let title = '';
+            let content = '';
+
+            switch(modalType) {
+                case 'productivity':
+                    title = 'The R&D Productivity Challenge';
+                    content = `<p>Despite a 44% increase in inflation-adjusted R&D spending from 2012 to 2022 (reaching \\$247 billion), the number of novel drug approvals has remained flat. This stagnation is driven by a declining probability of success, which fell from a high of 19% in 2015 to just 13% in 2022. The cost to develop a single new drug has now reached an estimated \\$2.8 billion.</p><p>This growing gap between investment and output is forcing a strategic recalibration across the industry. Companies are now under immense pressure to improve the efficiency and effectiveness of their R&D engines through operational excellence, advanced analytics, and a renewed focus on assets with the highest potential for clinical and commercial success.</p><p><em>Source: Rewired: Making more medicines that matter, McKinsey & Company, January 2025.</em></p>`;
+                    break;
+                case 'complexity':
+                    title = 'The Rise of Clinical Trial Complexity';
+                    content = `<p>As sponsors seek more compelling data for regulators and payers, the burden on clinical trial sites has grown significantly. The average number of endpoints in Phase 2 and 3 studies increased from 17 in 2013-16 to 21 in 2017-20. Even more dramatically, the total number of procedures per trial protocol surged by 64% in the same period, from 160 to 262.</p><p>This escalating complexity increases costs, places a higher burden on patients and site staff, and negatively impacts enrollment rates. This trend is a key driver for operational pivots towards simpler, more patient-centric protocols and the adoption of digital tools and AI to manage the data burden and streamline trial execution.</p><p><em>Source: Tufts CSDD Impact Report, May/June 2021; Accelerating clinical trials to improve biopharma R&D productivity, McKinsey & Company, January 2025.</em></p>`;
+                    break;
+                case 'dealmaking':
+                    title = 'The Dealmaking Imperative';
+                    content = `<p>External innovation has become the primary engine of growth for the biopharma industry. Since 2018, over 70% of all revenues from new molecular entities (NMEs) have come from products that were sourced externally before launch. Of these, approximately 45% were acquired or licensed before they hit the market.</p><p>This heavy reliance on dealmaking reflects the immense challenge and cost of internal R&D. It has fueled the "string-of-pearls" M&A strategy, where companies prioritize acquiring early-stage innovation rather than building everything in-house. A company's ability to identify, evaluate, and integrate external assets has become as critical as its own scientific discovery capabilities.</p><p><em>Source: Rewired: Making more medicines that matter, McKinsey & Company, January 2025.</em></p>`;
+                    break;
+            }
+
+            modalContent.innerHTML = `
+                <div class="flex justify-between items-start">
+                    <h2 class="headline text-3xl my-2">${title}</h2>
+                    <button id="close-modal" class="text-3xl text-gray-500 hover:text-gray-800">&times;</button>
+                </div>
+                <hr class="my-4 border-t-2 border-gray-300">
+                <div class="text-sm text-gray-700">${content}</div>
+            `;
+            modalOverlay.classList.add('visible');
+            document.body.style.overflow = 'hidden';
+            document.getElementById('close-modal').addEventListener('click', closeModal);
+            modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) closeModal(); });
+        });
+    });
+});
+</script>
+
+</body>
+</html>
